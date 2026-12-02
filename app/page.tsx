@@ -1,99 +1,194 @@
-'use client'
-import "./main.css"
-import { Pen, Trash } from "lucide-react";
-import { useRef, useState } from "react";
+'use client';
+
+import "./main.css";
+import { Check, Pen, Trash, X } from "lucide-react";
+import { FormEvent, KeyboardEvent, useRef, useState } from "react";
 
 interface TodoItem {
+  id: string;
   completed: boolean;
   text: string;
-  isEditing : boolean
 }
 
+const createTodoId = () =>
+  typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+
 export default function Home() {
-  const [todose , setTodose] = useState<TodoItem[]>([])
+  const [todos, setTodos] = useState<TodoItem[]>([]);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingText, setEditingText] = useState("");
 
-  const inputRef = useRef<HTMLInputElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null);
 
-  const hanleToDolist = () => {
-    if(!inputRef.current) return;
-    const text = inputRef.current.value;
-    if(!text) {return;}
-    const newItem = {completed : false , text , isEditing : false}
-    setTodose([...todose, newItem])
-    inputRef.current.value = ""
-  }
+  const handleAddTodo = (e?: FormEvent<HTMLFormElement>) => {
+    e?.preventDefault();
+    if (!inputRef.current) return;
 
-  const handleKeyEnter = (e :React.KeyboardEvent<HTMLInputElement>) => {
-    if(e.key === "Enter"){
-      hanleToDolist()
+    const text = inputRef.current.value.trim();
+    if (!text) return;
+
+    const newItem: TodoItem = {
+      id: createTodoId(),
+      completed: false,
+      text,
+    };
+
+    setTodos((prev) => [...prev, newItem]);
+    inputRef.current.value = "";
+    inputRef.current.focus();
+  };
+
+  const handleToggleDone = (id: string) => {
+    setTodos((prev) =>
+      prev.map((todo) =>
+        todo.id === id ? { ...todo, completed: !todo.completed } : todo
+      )
+    );
+  };
+
+  const handleDeleteItem = (id: string) => {
+    setTodos((prev) => prev.filter((todo) => todo.id !== id));
+    if (editingId === id) {
+      setEditingId(null);
+      setEditingText("");
     }
-  }
+  };
 
-  const handleItemDone = (index: number) => { 
-    const newTodoes = [...todose]
-    newTodoes[index].completed = !newTodoes[index].completed
-    setTodose(newTodoes)
-  }
+  const handleStartEdit = (todo: TodoItem) => {
+    setEditingId(todo.id);
+    setEditingText(todo.text);
+  };
 
-  const handleDeleteItem = (index: number) => {
-    const newTodoes = [...todose]
-    newTodoes.splice(index , 1)
-    setTodose(newTodoes)
-  }
+  const handleCancelEdit = () => {
+    setEditingId(null);
+    setEditingText("");
+  };
 
-  const handleEdit = (index:number)=> {
-    const newTodoes = [...todose]
-    newTodoes[index].isEditing = true;
-    setTodose(newTodoes)
-  }
+  const handleSaveEditing = (id: string) => {
+    const trimmed = editingText.trim();
+    if (trimmed) {
+      setTodos((prev) =>
+        prev.map((todo) =>
+          todo.id === id ? { ...todo, text: trimmed } : todo
+        )
+      );
+    }
+    setEditingId(null);
+    setEditingText("");
+  };
 
-  const handleSaveEditing = (index:number , newText:string) => {
-    const newTodoes = [...todose]
-    newTodoes[index].text = newText
-    newTodoes[index].isEditing = false
-    setTodose(newTodoes)
-  }
+  const handleEditKeyDown = (
+    e: KeyboardEvent<HTMLInputElement>,
+    id: string
+  ) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      handleSaveEditing(id);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      handleCancelEdit();
+    }
+  };
 
   return (
-    <div className="mainDiv">
+    <main className="mainDiv">
       <h1>To Do List</h1>
 
       <div className="to-do-container">
-        <div className="addTask">
-          <input onKeyDown={handleKeyEnter} type="text" ref={inputRef} placeholder="Add New Task ..."/>
-          <button onClick={hanleToDolist}>Add</button>
+        <form className="addTask" onSubmit={handleAddTodo}>
+          <input
+            type="text"
+            ref={inputRef}
+            placeholder="Add New Task ..."
+            aria-label="New task"
+          />
+          <button type="submit">Add</button>
+        </form>
+
+        <div className="tasks">
+          {todos.length === 0 ? (
+            <p className="emptyState">No tasks yet. Add one above!</p>
+          ) : (
+            <ul>
+              {todos.map((todo) => {
+                const isEditing = editingId === todo.id;
+
+                return (
+                  <li
+                    key={todo.id}
+                    className={todo.completed ? "done" : ""}
+                  >
+                    <div
+                      className="taskText"
+                      onClick={() => !isEditing && handleToggleDone(todo.id)}
+                    >
+                      {isEditing ? (
+                        <input
+                          className="newInputText"
+                          type="text"
+                          value={editingText}
+                          autoFocus
+                          aria-label="Edit task"
+                          onChange={(e) => setEditingText(e.target.value)}
+                          onKeyDown={(e) => handleEditKeyDown(e, todo.id)}
+                          onBlur={() => handleSaveEditing(todo.id)}
+                        />
+                      ) : (
+                        <span className="text">{todo.text}</span>
+                      )}
+                    </div>
+
+                    <div className="icons">
+                      {isEditing ? (
+                        <>
+                          <button
+                            type="button"
+                            className="iconBtn save"
+                            aria-label="Save task"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => handleSaveEditing(todo.id)}
+                          >
+                            <Check size={18} />
+                          </button>
+                          <button
+                            type="button"
+                            className="iconBtn cancel"
+                            aria-label="Cancel editing"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={handleCancelEdit}
+                          >
+                            <X size={18} />
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="iconBtn edit"
+                          aria-label="Edit task"
+                          onClick={() => handleStartEdit(todo)}
+                        >
+                          <Pen size={18} />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="iconBtn trash"
+                        aria-label="Delete task"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => handleDeleteItem(todo.id)}
+                      >
+                        <Trash size={18} />
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
-
-        <div className="tastks">
-          <ul>
-            {todose.map(({text , completed , isEditing} , index) => {
-              return( 
-                <li key = {index} className={completed ? "done" : ""} >
-
-                  <div className="taskText" onClick={() => !isEditing && handleItemDone(index)}>
-                    {isEditing ? (
-                      <input className="newInputText" type="text" defaultValue={text} autoFocus 
-                      onKeyDown={(e)=> {
-                        if (e.key === "Enter"){
-                          text = e.currentTarget.value
-                          handleSaveEditing(index , text)
-                        }
-                      }}
-                      />) : (<span className="text" >{text}</span>)}
-                    
-                  </div>
-                  <div className="icons">
-                    <Pen size={20} color="white" className="edit" onClick={()=> handleEdit(index)}/>
-                    <Trash size={20} color="red" className="trash" onClick={()=> handleDeleteItem(index)}/>
-                  </div>
-                </li> // while i use map , i must use key in element
-              )
-            })}
-          </ul>
-        </div>
-
       </div>
-
-    </div>
+    </main>
   );
 }
